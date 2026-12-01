@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import Layout from '../components/Layout'
 import Badge from '../components/Badge'
 import Icon from '../components/Icon'
 import ExportButtons from '../components/ExportButtons'
+import PeriodPicker from '../components/PeriodPicker'
 import Pagination, { usePaged } from '../components/Pagination'
 import { supabase } from '../supabaseClient'
 import { useToast } from '../context/ToastContext'
@@ -11,6 +12,7 @@ import { useAdminConfirm } from '../context/AdminConfirmContext'
 import { ensureCharges, adminDeletePayment, fetchAll } from '../lib/api'
 import { formatKES, formatDate, todayISO, sum } from '../lib/constants'
 import { tableDoc } from '../lib/exporter'
+import { describeRange, usePeriod } from '../lib/period'
 
 const PAGE_SIZE = 10
 const TABS = [
@@ -64,6 +66,9 @@ export default function Rent() {
   const [payments, setPayments] = useState([])
   const [payTotal, setPayTotal] = useState(0)
   const [payLoading, setPayLoading] = useState(true)
+  const payPeriod = usePeriod('all')
+  const { from: payFrom, to: payTo } = payPeriod.range
+  const payReq = useRef(0)
 
   function setParam(key, value) {
     const next = new URLSearchParams(searchParams)
@@ -72,19 +77,22 @@ export default function Rent() {
   }
 
   const loadPayments = useCallback(async (page) => {
+    const reqId = ++payReq.current
     setPayLoading(true)
     const from = (page - 1) * PAGE_SIZE
-    const { data, count, error } = await supabase
-      .from('payments')
-      .select('*, tenants(full_name)', { count: 'exact' })
+    let query = supabase.from('payments').select('*, tenants(full_name)', { count: 'exact' })
+    if (payFrom) query = query.gte('payment_date', payFrom)
+    if (payTo) query = query.lte('payment_date', payTo)
+    const { data, count, error } = await query
       .order('payment_date', { ascending: false })
       .order('id', { ascending: false })
       .range(from, from + PAGE_SIZE - 1)
+    if (reqId !== payReq.current) return                       // a newer request is already running
     if (error && page > 1) { setPayPage(page - 1); return }   // e.g. the last page was just emptied
     setPayments(data || [])
     setPayTotal(count || 0)
     setPayLoading(false)
-  }, [])
+  }, [payFrom, payTo])
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -110,6 +118,7 @@ export default function Rent() {
   }, [])
 
   useEffect(() => { load() }, [load])
+  useEffect(() => { setPayPage(1) }, [payFrom, payTo])
   useEffect(() => { loadPayments(payPage) }, [payPage, loadPayments])
 
   async function deletePayment(p) {
@@ -154,11 +163,15 @@ export default function Rent() {
   })
 
   const paymentsDoc = async () => {
-    const all = await fetchAll(() => supabase.from('payments').select('*, tenants(full_name)')
-      .order('payment_date', { ascending: false }).order('id', { ascending: false }))
+    const all = await fetchAll(() => {
+      let q = supabase.from('payments').select('*, tenants(full_name)')
+      if (payFrom) q = q.gte('payment_date', payFrom)
+      if (payTo) q = q.lte('payment_date', payTo)
+      return q.order('payment_date', { ascending: false }).order('id', { ascending: false })
+    })
     return tableDoc({
       title: 'Payments Received',
-      subtitle: `${all.length} payment${all.length === 1 ? '' : 's'}, newest first`,
+      subtitle: `${describeRange(payPeriod.range)}: ${all.length} payment${all.length === 1 ? '' : 's'}, newest first`,
       columns: [{ header: 'Date' }, { header: 'Tenant' }, { header: 'Amount', align: 'right' }, { header: 'Method' }, { header: 'Notes' }],
       rows: all.map((p) => [formatDate(p.payment_date), p.tenants?.full_name || '', formatKES(p.amount), p.method || '', p.notes || '']),
       totals: ['Total', '', formatKES(sum(all, 'amount')), '', ''],
@@ -281,6 +294,9 @@ export default function Rent() {
               <ExportButtons getDoc={paymentsDoc} filename="payments" disabled={payTotal === 0} />
             </div>
           </div>
+          <div className="filter-bar" style={{ paddingTop: 0 }}>
+            <PeriodPicker period={payPeriod} presets={['all', '3', '6', '12', 'ytd', 'custom']} />
+          </div>
           <div className="table-scroll">
             <table>
               <thead>
@@ -288,7 +304,7 @@ export default function Rent() {
               </thead>
               <tbody>
                 {!payLoading && payments.length === 0 && (
-                  <tr><td colSpan={6} className="empty-state">No payments recorded yet.</td></tr>
+                  <tr><td colSpan={6} className="empty-state">{payFrom ? 'No payments in this period.' : 'No payments recorded yet.'}</td></tr>
                 )}
                 {payments.map((p) => (
                   <tr key={p.id}>

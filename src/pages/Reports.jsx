@@ -4,10 +4,12 @@ import Layout from '../components/Layout'
 import Icon from '../components/Icon'
 import BarChart from '../components/BarChart'
 import ExportButtons from '../components/ExportButtons'
+import PeriodPicker from '../components/PeriodPicker'
 import Pagination, { usePaged } from '../components/Pagination'
 import { supabase } from '../supabaseClient'
 import { ensureCharges, fetchAll, getSettings } from '../lib/api'
-import { formatKES, formatNumber, formatDate, lastMonths, todayISO, sum } from '../lib/constants'
+import { formatKES, formatNumber, formatDate, lastMonths, monthRange, todayISO, sum } from '../lib/constants'
+import { usePeriod } from '../lib/period'
 
 const TABS = [
   { key: 'overview', label: 'Overview' },
@@ -41,13 +43,18 @@ function groupBy(rows, fn) {
 }
 
 /** Everything the report builders share, computed once per window. */
-function makeContext(d, n) {
-  const ms = lastMonths(n)
+function makeContext(d, ms, preset) {
   const keys = new Set(ms.map((m) => m.key))
   const inWin = (iso) => keys.has(mk(iso))
   const today = todayISO()
+  const first = monthLabel(ms[0])
+  const rangeText = ms.length === 1 ? first : `${first} – ${monthLabel(ms[ms.length - 1])}`
+  const isCount = ['3', '6', '12'].includes(preset)
+  // label reads inside a sentence ("Over the last 6 months..."); short reads in a heading
+  const label = isCount ? `the last ${ms.length} months` : preset === 'ytd' ? 'this year so far' : rangeText
+  const short = isCount ? `last ${ms.length} months` : preset === 'ytd' ? 'this year so far' : rangeText
   return {
-    d, ms, n, today, inWin, thisKey: today.slice(0, 7),
+    d, ms, n: ms.length, label, short, today, inWin, thisKey: today.slice(0, 7),
     ledgerW: d.ledger.filter((r) => inWin(r.period_start)),
     paymentsW: d.payments.filter((p) => inWin(p.payment_date)),
     readingsW: d.readings.filter((w) => inWin(w.period_start)),
@@ -78,7 +85,7 @@ function monthlyBilling(c) {
 /* the printout and the PDF.                                           */
 /* ------------------------------------------------------------------ */
 function buildOverview(c) {
-  const { d, ms, n } = c
+  const { d, ms, label, short } = c
   const monthly = monthlyBilling(c)
   const billed = sum(monthly, 'billed')
   const collected = sum(monthly, 'collected')
@@ -90,7 +97,7 @@ function buildOverview(c) {
   const vacant = d.units.filter((u) => u.status === 'vacant')
 
   const insights = []
-  insights.push(`Over the last ${n} months ${formatKES(collected)} was collected against ${formatKES(billed)} billed (${pct(collected, billed)}%).`)
+  insights.push(`Over ${label}, ${formatKES(collected)} was collected against ${formatKES(billed)} billed (${pct(collected, billed)}%).`)
   if (overdue.length) {
     const top = [...overdue].sort((a, b) => Number(b.overdue_amount) - Number(a.overdue_amount))[0]
     insights.push(`${plural(overdue.length, 'tenant is', 'tenants are')} overdue, owing ${formatKES(overdueAmt)} in total. The largest is ${top.full_name} (${formatKES(top.overdue_amount)}).`)
@@ -106,7 +113,7 @@ function buildOverview(c) {
 
   return {
     title: 'Overview',
-    subtitle: `Key figures and what needs attention, last ${n} months`,
+    subtitle: `Key figures and what needs attention, ${short}`,
     kpis: [
       { label: 'Occupancy Rate', value: `${pct(occupied, totalUnits)}%`, icon: 'units', color: 'coral' },
       { label: 'Collection Rate', value: `${pct(collected, billed)}%`, icon: 'rent', color: 'teal' },
@@ -119,7 +126,7 @@ function buildOverview(c) {
       datasets: [{ label: 'Billed', data: monthly.map((r) => r.billed), color: C.coral }, { label: 'Collected', data: monthly.map((r) => r.collected), color: C.teal }],
     }],
     sections: [{
-      heading: `Monthly billing & collections (last ${n} months)`,
+      heading: `Monthly billing & collections (${short})`,
       columns: [{ header: 'Month' }, { header: 'Rent', align: 'right' }, { header: 'Water', align: 'right' }, { header: 'Garbage', align: 'right' },
         { header: 'Maintenance', align: 'right' }, { header: 'Total Billed', align: 'right' }, { header: 'Collected', align: 'right' }, { header: 'Collection %', align: 'right' }],
       rows: [...monthly].reverse().map((r) => [monthLabel(r.m), formatKES(r.rent), formatKES(r.water), formatKES(r.garbage), formatKES(r.maintenance), formatKES(r.billed), formatKES(r.collected), `${r.rate}%`]),
@@ -130,7 +137,7 @@ function buildOverview(c) {
 }
 
 function buildRent(c) {
-  const { d, n } = c
+  const { d, label, short } = c
   const dueDay = Number(d.settings?.rent_due_day || 5)
   const onTime = c.paymentsW.filter((p) => Number(day(p.payment_date).slice(8, 10)) <= dueDay).length
 
@@ -167,7 +174,7 @@ function buildRent(c) {
 
   return {
     title: 'Rent & Arrears',
-    subtitle: `Who owes what, how overdue it is and how rent is being paid, last ${n} months`,
+    subtitle: `Who owes what, how overdue it is and how rent is being paid, ${short}`,
     kpis: [
       { label: 'Total Amount Due', value: formatKES(sum(d.balances, 'amount_due')), icon: 'rent', color: 'coral' },
       { label: 'Overdue', value: formatKES(overdueAmt), icon: 'clock', color: 'pink' },
@@ -206,7 +213,7 @@ function buildRent(c) {
 }
 
 function buildUnits(c) {
-  const { d, ms, n } = c
+  const { d, ms, label, short } = c
   const occupied = d.units.filter((u) => u.status === 'occupied')
   const vacant = d.units.filter((u) => u.status === 'vacant')
   const inMaint = d.units.filter((u) => u.status === 'maintenance')
@@ -250,7 +257,7 @@ function buildUnits(c) {
     ],
     insights,
     charts: [{
-      title: `Move-ins and move-outs (last ${n} months)`, labels: moves.map((r) => r.m.label),
+      title: `Move-ins and move-outs (${short})`, labels: moves.map((r) => r.m.label),
       datasets: [{ label: 'Move-ins', data: moves.map((r) => r.ins), color: C.teal }, { label: 'Move-outs', data: moves.map((r) => r.outs), color: C.coral }],
     }],
     sections: [
@@ -287,7 +294,7 @@ function buildUnits(c) {
 }
 
 function buildMaintenance(c) {
-  const { d, ms, n } = c
+  const { d, ms, label, short } = c
   const all = d.requests
   const w = c.requestsW
   const open = all.filter((r) => r.status !== 'resolved')
@@ -308,7 +315,7 @@ function buildMaintenance(c) {
   const topCat = byCat[0]
 
   const insights = []
-  insights.push(`${plural(w.length, 'request was', 'requests were')} logged in the last ${n} months; ${plural(open.length, 'request is', 'requests are')} still open or in progress.`)
+  insights.push(`${plural(w.length, 'request was', 'requests were')} logged in ${label}; ${plural(open.length, 'request is', 'requests are')} still open or in progress.`)
   if (topCat) insights.push(`${cap(topCat.cat)} problems are the most common (${topCat.count} of ${w.length}, ${pct(topCat.count, w.length)}%).`)
   const days = resolvedDays(w)
   if (days.length) insights.push(`Resolved requests took ${formatNumber(avg(days), 1)} days on average to close.`)
@@ -319,7 +326,7 @@ function buildMaintenance(c) {
 
   return {
     title: 'Maintenance',
-    subtitle: `Repair requests, costs and response times, last ${n} months`,
+    subtitle: `Repair requests, costs and response times, ${short}`,
     kpis: [
       { label: 'Requests Logged', value: String(w.length), icon: 'maintenance', color: 'amber' },
       { label: 'Open Now', value: String(open.length), icon: 'clock', color: 'pink' },
@@ -369,7 +376,7 @@ function buildMaintenance(c) {
 }
 
 function buildWater(c) {
-  const { d, ms, n } = c
+  const { d, ms, label, short } = c
   const monthly = ms.map((m) => {
     const rd = c.readingsW.filter((w) => mk(w.period_start) === m.key)
     const l = c.ledgerW.filter((r) => mk(r.period_start) === m.key)
@@ -393,7 +400,7 @@ function buildWater(c) {
   const garbage = sum(c.ledgerW, 'garbage_amount')
 
   const insights = []
-  if (c.readingsW.length) insights.push(`${formatNumber(totalUnits, 1)} water units were used in the last ${n} months, billed at ${formatKES(sum(c.readingsW, 'amount'))}. That is ${formatNumber(avgPer, 1)} units per tenant per month.`)
+  if (c.readingsW.length) insights.push(`${formatNumber(totalUnits, 1)} water units were used in ${label}, billed at ${formatKES(sum(c.readingsW, 'amount'))}. That is ${formatNumber(avgPer, 1)} units per tenant per month.`)
   else insights.push('No water readings have been entered in this period.')
   if (peak && peak.units > 0) insights.push(`${monthLabel(peak.m)} had the highest water use (${formatNumber(peak.units, 1)} units).`)
   if (heavy.length) insights.push(`${plural(heavy.length, 'tenant uses', 'tenants use')} over 50% more water than the average (${heavy.slice(0, 3).map((r) => r.name).join(', ')}${heavy.length > 3 ? '…' : ''}). Worth checking for leaks.`)
@@ -402,7 +409,7 @@ function buildWater(c) {
 
   return {
     title: 'Water & Utilities',
-    subtitle: `Water use, billing and missing readings, last ${n} months`,
+    subtitle: `Water use, billing and missing readings, ${short}`,
     kpis: [
       { label: 'Water Units Used', value: formatNumber(totalUnits, 1), icon: 'water', color: 'blue' },
       { label: 'Water Billed', value: formatKES(sum(c.readingsW, 'amount')), icon: 'rent', color: 'teal' },
@@ -434,7 +441,7 @@ function buildWater(c) {
 }
 
 function buildActivity(c) {
-  const { d, ms, n } = c
+  const { d, ms, label, short } = c
   const latest = (rows, f) => rows.map(f).filter(Boolean).sort().pop()
   const rec = (rows, f, key) => rows.filter((r) => mk(f(r)) === key).length
 
@@ -469,7 +476,7 @@ function buildActivity(c) {
   const totalActions = sum(monthly, 'payments') + sum(monthly, 'readings') + sum(monthly, 'requests') + sum(monthly, 'tenants')
   const busiest = [...monthly].sort((a, b) => (b.payments + b.readings + b.requests + b.tenants) - (a.payments + a.readings + a.requests + a.tenants))[0]
 
-  const insights = [`${plural(totalActions, 'record was', 'records were')} entered in the last ${n} months (payments, readings, requests and tenants).`]
+  const insights = [`${plural(totalActions, 'record was', 'records were')} entered in ${label} (payments, readings, requests and tenants).`]
   if (busiest && totalActions > 0) insights.push(`${monthLabel(busiest.m)} was the busiest month with ${busiest.payments + busiest.readings + busiest.requests + busiest.tenants} records.`)
   if (gaps.length) insights.push(`${plural(gaps.length, 'active tenant has', 'active tenants have')} incomplete details. Completing them makes follow-up and statements easier.`)
   const readingMonths = monthly.filter((r) => r.readings === 0 && c.ledgerW.some((l) => mk(l.period_start) === r.m.key)).length
@@ -477,7 +484,7 @@ function buildActivity(c) {
 
   return {
     title: 'System Activity',
-    subtitle: `What has been recorded in the system, last ${n} months`,
+    subtitle: `What has been recorded in the system, ${short}`,
     kpis: [
       { label: 'Payments on File', value: String(d.payments.length), icon: 'rent', color: 'teal' },
       { label: 'Tenants (all time)', value: String(d.tenants.length), icon: 'tenants', color: 'coral' },
@@ -552,7 +559,7 @@ export default function Reports() {
   const [searchParams, setSearchParams] = useSearchParams()
   const requested = searchParams.get('tab')
   const tab = TABS.some((t) => t.key === requested) ? requested : 'overview'
-  const [months, setMonths] = useState(6)
+  const period = usePeriod('6')
   const [data, setData] = useState(null)
   const [error, setError] = useState('')
 
@@ -579,7 +586,20 @@ export default function Reports() {
     }
   }
 
-  const report = useMemo(() => (data ? BUILDERS[tab](makeContext(data, months)) : null), [data, tab, months])
+  // Reports work in whole calendar months: a range is rounded out to the months it touches.
+  const MAX_MONTHS = 60
+  const { from, to } = period.range
+  const allMonths = useMemo(
+    () => (from ? monthRange(from.slice(0, 7), to.slice(0, 7)) : lastMonths(6)),
+    [from, to],
+  )
+  const tooLong = allMonths.length > MAX_MONTHS
+  const ms = tooLong ? allMonths.slice(-MAX_MONTHS) : allMonths
+
+  const report = useMemo(
+    () => (data && ms.length ? BUILDERS[tab](makeContext(data, ms, period.preset)) : null),
+    [data, tab, from, to, period.preset], // eslint-disable-line react-hooks/exhaustive-deps
+  )
 
   const getDoc = () => ({
     title: `${report.title} Report`,
@@ -613,15 +633,9 @@ export default function Reports() {
         <>
           <div className="report-toolbar">
             <div className="cell-muted">{report.subtitle}</div>
-            <label className="cell-muted" style={{ fontSize: 13 }}>
-              Period&nbsp;
-              <select value={months} onChange={(e) => setMonths(Number(e.target.value))}>
-                <option value={3}>Last 3 months</option>
-                <option value={6}>Last 6 months</option>
-                <option value={12}>Last 12 months</option>
-              </select>
-            </label>
+            <PeriodPicker period={period} presets={['3', '6', '12', 'ytd', 'custom']} snapMonths />
           </div>
+          {tooLong && <div className="alert alert-error">That range is longer than {MAX_MONTHS} months, so only the most recent {MAX_MONTHS} months are shown.</div>}
 
           <div className="stat-grid" style={{ marginBottom: 20 }}>
             {report.kpis.map((k) => (

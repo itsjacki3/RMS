@@ -84,6 +84,19 @@ export function lastMonths(n = 6) {
 }
 
 /** First day of the oldest of the last n months, as ISO. */
+/** Every calendar month from 'YYYY-MM' to 'YYYY-MM' inclusive (oldest first), same shape as lastMonths. */
+export function monthRange(fromKey, toKey) {
+  const out = []
+  let [y, m] = fromKey.split('-').map(Number)
+  const [ty, tm] = toKey.split('-').map(Number)
+  while (y < ty || (y === ty && m <= tm)) {
+    out.push({ key: `${y}-${pad(m)}`, label: MONTHS_SHORT[m], year: y, month: m })
+    m += 1
+    if (m > 12) { m = 1; y += 1 }
+  }
+  return out
+}
+
 export function firstOfMonthsAgo(n = 6) {
   return `${lastMonths(n)[0].key}-01`
 }

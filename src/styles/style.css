@@ -72,15 +72,7 @@ button { font-family: inherit; cursor: pointer; }
   padding: 24px 18px;
   display: flex;
   flex-direction: column;
-  position: sticky;
-  top: 0;
-  height: 100vh;
-  overflow-y: auto;
 }
-
-/* Mobile top bar (hamburger + logo): hidden on desktop, shown <= 900px */
-.mobile-bar { display: none; }
-.sidebar-backdrop { display: none; }
 
 .brand {
   display: flex;
@@ -228,8 +220,6 @@ button { font-family: inherit; cursor: pointer; }
 
 @media (max-width: 1100px) { .stat-grid { grid-template-columns: repeat(2, 1fr); } }
 @media (max-width: 640px) { .stat-grid { grid-template-columns: 1fr; } }
-.stat-grid.stat-grid-3 { grid-template-columns: repeat(3, 1fr); }
-@media (max-width: 900px) { .stat-grid.stat-grid-3 { grid-template-columns: 1fr; } }
 
 .card {
   background: var(--card);
@@ -598,99 +588,109 @@ footer.page-footer {
 .check-row input { width: auto; }
 .report-grid .span-2 { grid-column: 1 / -1; }
 
-/* =====================================================
-   Responsive layout
-   ===================================================== */
-html, body { overflow-x: hidden; }
-img, svg { max-width: 100%; }
+/* Period picker */
+.period-picker { display: flex; align-items: flex-end; flex-wrap: wrap; gap: 10px 14px; }
+.period-field { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted); font-weight: 600; }
+.period-field select { padding: 9px 12px; border-radius: 8px; border: 1px solid var(--border); font-size: 13.5px; background: #fff; color: var(--ink); }
+.period-field .date-input { width: 150px; }
+.period-note { align-self: center; font-size: 12.5px; color: var(--muted); }
+.field-error { color: #d6336c; font-weight: 600; }
+
+/* ================================================================
+   Mobile and tablet
+   ================================================================ */
+.mobile-bar, .sidebar-close, .sidebar-overlay { display: none; }
+.stat-grid.three { grid-template-columns: repeat(3, 1fr); }
+html { -webkit-text-size-adjust: 100%; }
+.table-scroll { -webkit-overflow-scrolling: touch; }
 
 @media (max-width: 900px) {
+  body.menu-open { overflow: hidden; }
   .app-shell { display: block; }
 
-  /* Top bar with hamburger + logo (only place the logo shows on mobile) */
+  /* sidebar becomes a slide-in drawer */
+  .sidebar {
+    position: fixed; top: 0; left: 0; bottom: 0; z-index: 1000;
+    width: 280px; max-width: 86vw; overflow-y: auto;
+    transform: translateX(-105%); transition: transform .22s ease;
+  }
+  .sidebar.open { transform: translateX(0); box-shadow: 0 0 40px rgba(31, 41, 55, .28); }
+  .sidebar-overlay { display: block; position: fixed; inset: 0; z-index: 999; background: rgba(31, 41, 55, .45); }
+  .sidebar-close {
+    display: flex; align-items: center; justify-content: center; align-self: flex-end;
+    width: 38px; height: 38px; margin: -6px -6px 0 0; border: 0; border-radius: 10px;
+    background: var(--canvas); color: var(--muted); cursor: pointer;
+  }
+  .nav-item { padding: 13px 14px; }
+
+  /* top bar with the menu button */
   .mobile-bar {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    position: sticky;
-    top: 0;
-    z-index: 900;
-    height: 56px;
-    padding: 0 14px;
-    background: var(--card);
-    border-bottom: 1px solid var(--border);
+    display: flex; align-items: center; gap: 12px;
+    position: sticky; top: 0; z-index: 40;
+    margin: -16px -14px 16px; padding: 10px 14px;
+    background: var(--canvas); border-bottom: 1px solid var(--border);
   }
   .menu-btn {
-    width: 40px; height: 40px;
-    display: flex; align-items: center; justify-content: center;
-    border: 0; border-radius: 10px;
-    background: var(--canvas); color: var(--ink);
+    display: flex; align-items: center; justify-content: center; width: 42px; height: 42px;
+    border: 1px solid var(--border); border-radius: 10px; background: var(--card); color: var(--ink); cursor: pointer;
   }
+  .mobile-bar .brand-name { font-size: 18px; }
 
-  /* Sidebar becomes an off-canvas drawer */
-  .sidebar {
-    position: fixed;
-    top: 0; left: 0; bottom: 0;
-    height: 100%;
-    width: 280px;
-    max-width: 85vw;
-    z-index: 1100;
-    transform: translateX(-100%);
-    transition: transform 0.25s ease;
-    box-shadow: none;
-  }
-  .sidebar.open { transform: translateX(0); box-shadow: 0 0 40px rgba(31, 41, 55, 0.25); }
-  .sidebar-backdrop {
-    display: block;
-    position: fixed; inset: 0;
-    z-index: 1000;
-    background: rgba(31, 41, 55, 0.45);
-  }
-  body.nav-open { overflow: hidden; }
-
-  .main { padding: 18px 16px 40px; }
-  .topbar { margin-bottom: 18px; }
+  .main { padding: 16px 14px 40px; }
+  .topbar { margin-bottom: 16px; }
   .topbar h1 { font-size: 22px; }
-  .topbar-actions, .page-actions { flex-wrap: wrap; }
-  footer.page-footer { text-align: center; }
-}
-
-@media (max-width: 640px) {
+  .topbar-actions { flex-wrap: wrap; }
   .card { padding: 16px; }
-  .table-card { padding: 0; }
+  .stat-grid.three { grid-template-columns: 1fr; }
+
+  /* tables scroll sideways inside their card instead of squashing */
+  .table-scroll table { min-width: 640px; }
+  thead th { padding: 11px 14px; white-space: nowrap; }
+  tbody td { padding: 12px 14px; }
+  .row-actions { flex-wrap: nowrap; white-space: nowrap; align-items: center; }
+  .row-actions a, .row-actions button { padding: 4px; }
+
   .table-card-head { padding: 16px 16px 10px; }
-  .table-card-head h3 { font-size: 15px; }
-  .table-card-head .head-tools,
-  .table-card-head .head-tools form { width: 100%; }
+  .table-card-head .head-tools { width: 100%; }
   .filter-bar { padding: 0 16px 14px; }
-  .filter-bar select,
-  .filter-bar input[type="text"] { flex: 1 1 140px; min-width: 0; }
+  .filter-bar select, .filter-bar input[type="text"] { flex: 1 1 150px; min-width: 0; }
+  .pager { padding: 12px 16px; justify-content: center; }
+  .pager-info { width: 100%; text-align: center; }
 
-  thead th { padding: 10px 14px; white-space: nowrap; }
-  tbody td { padding: 12px 14px; font-size: 13px; }
-  .table-scroll { -webkit-overflow-scrolling: touch; max-height: 70vh; }
-
-  .stat-value { font-size: 22px; }
-  .chart-box { padding: 0 14px 18px; height: 220px; }
+  .tabs .tab { padding: 11px 13px; }
+  .chart-box { height: 230px; padding: 0 12px 16px; }
   .insight-list { padding: 0 16px 16px 34px; }
 
-  .form-actions { flex-wrap: wrap; }
-  .form-actions .btn { flex: 1 1 auto; justify-content: center; }
+  .report-toolbar { flex-direction: column; align-items: stretch; }
+  .period-picker { width: 100%; }
+  .period-field { flex: 1 1 130px; }
+  .period-field select, .period-field .date-input { width: 100%; }
 
   .inline-form { padding: 6px 16px 16px; }
   .inline-form .field { flex: 1 1 140px; min-width: 0; }
-  .field input, .field select, .field textarea { font-size: 16px; } /* stop iOS zoom on focus */
-
-  .tab { padding: 10px 12px; font-size: 13px; }
-  .profile-info { grid-template-columns: 1fr 1fr; gap: 14px 16px; }
-
-  .pager { padding: 10px 16px; justify-content: center; }
-  .report-toolbar > * { flex: 1 1 auto; }
-  .legend { flex-wrap: wrap; }
-
-  .login-card { padding: 32px 22px; }
-  .modal { padding: 20px; }
-  .modal-actions { flex-wrap: wrap; }
-  .modal-actions .btn { flex: 1 1 auto; justify-content: center; }
-  .toast-stack { top: 66px; right: 12px; width: calc(100vw - 24px); }
 }
+
+@media (max-width: 640px) {
+  .stat-value { font-size: 22px; }
+  .form-actions { flex-wrap: wrap; }
+  .form-actions .btn { flex: 1 1 140px; justify-content: center; text-align: center; }
+  .inline-form .btn { width: 100%; justify-content: center; }
+  .modal-actions { flex-wrap: wrap; }
+  .modal-actions .btn { flex: 1 1 120px; justify-content: center; }
+  .export-btns .btn { padding-left: 12px; padding-right: 12px; }
+  .toast-stack { top: 10px; right: 10px; left: 10px; width: auto; }
+
+  /* 16px text stops iOS from zooming in when a field is tapped */
+  .field input, .field select, .field textarea,
+  .filter-bar select, .filter-bar input[type="text"],
+  .period-field select, .date-input > input[type="text"] { font-size: 16px; }
+}
+
+@media (max-width: 480px) {
+  .pager-controls button:not(.active):not(:first-child):not(:last-child) { display: none; }
+  .pager-gap { display: none; }
+  .profile-info { grid-template-columns: 1fr 1fr; gap: 14px 16px; }
+  .topbar-actions { width: 100%; }
+  .topbar-actions .btn { flex: 1 1 auto; justify-content: center; }
+}
+@media (max-width: 480px) { .login-card { padding: 32px 22px; } }

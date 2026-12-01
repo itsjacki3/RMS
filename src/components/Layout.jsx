@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { NavLink, useLocation, useNavigate } from 'react-router-dom'
+import { NavLink, useNavigate } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import Icon from './Icon'
 
@@ -16,16 +16,19 @@ const NAV = [
 export default function Layout({ title, subtitle, actions, children }) {
   const { profile, signOut } = useAuth()
   const navigate = useNavigate()
-  const location = useLocation()
-  const [navOpen, setNavOpen] = useState(false)
-  const displayName = profile?.full_name || 'Administrator'
+  const displayName = profile?.full_name || 'Guest'
+  const [menuOpen, setMenuOpen] = useState(false)   // slide-in menu on phones and tablets
 
-  // Close the drawer on navigation and lock body scroll while it is open
-  useEffect(() => { setNavOpen(false) }, [location.pathname])
   useEffect(() => {
-    document.body.classList.toggle('nav-open', navOpen)
-    return () => document.body.classList.remove('nav-open')
-  }, [navOpen])
+    document.body.classList.toggle('menu-open', menuOpen)
+    return () => document.body.classList.remove('menu-open')
+  }, [menuOpen])
+
+  useEffect(() => {
+    const onKey = (e) => { if (e.key === 'Escape') setMenuOpen(false) }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
 
   async function handleLogout() {
     await signOut()
@@ -34,15 +37,11 @@ export default function Layout({ title, subtitle, actions, children }) {
 
   return (
     <div className="app-shell">
-      <header className="mobile-bar">
-        <button className="menu-btn" aria-label="Open menu" aria-expanded={navOpen} onClick={() => setNavOpen(true)}>
-          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round"><path d="M4 7h16M4 12h16M4 17h16" /></svg>
+      {menuOpen && <div className="sidebar-overlay" onClick={() => setMenuOpen(false)} />}
+      <aside className={`sidebar${menuOpen ? ' open' : ''}`}>
+        <button type="button" className="sidebar-close" aria-label="Close menu" onClick={() => setMenuOpen(false)}>
+          <Icon name="close" size={20} />
         </button>
-        <div className="brand-name">casa<span>.care</span></div>
-      </header>
-      {navOpen && <div className="sidebar-backdrop" onClick={() => setNavOpen(false)} />}
-
-      <aside className={'sidebar' + (navOpen ? ' open' : '')}>
         <div className="brand">
           <div className="brand-mark">
             <svg viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
@@ -56,7 +55,7 @@ export default function Layout({ title, subtitle, actions, children }) {
         <ul>
           {NAV.map(([to, label, icon]) => (
             <li key={to}>
-              <NavLink to={to} end={to === '/'} className={({ isActive }) => 'nav-item' + (isActive ? ' active' : '')}>
+              <NavLink to={to} end={to === '/'} className={({ isActive }) => 'nav-item' + (isActive ? ' active' : '')} onClick={() => setMenuOpen(false)}>
                 <Icon name={icon} />
                 <span>{label}</span>
               </NavLink>
@@ -77,6 +76,13 @@ export default function Layout({ title, subtitle, actions, children }) {
       </aside>
 
       <main className="main">
+        <div className="mobile-bar">
+          <button type="button" className="menu-btn" aria-label="Open menu" aria-expanded={menuOpen} onClick={() => setMenuOpen(true)}>
+            <Icon name="menu" size={22} />
+          </button>
+          <div className="brand-name">casa<span>.care</span></div>
+        </div>
+
         <div className="topbar">
           <div>
             <h1>{title}</h1>

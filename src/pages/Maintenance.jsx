@@ -4,11 +4,13 @@ import Layout from '../components/Layout'
 import Badge from '../components/Badge'
 import Icon from '../components/Icon'
 import ExportButtons from '../components/ExportButtons'
+import PeriodPicker from '../components/PeriodPicker'
 import Pagination, { usePaged } from '../components/Pagination'
 import { supabase } from '../supabaseClient'
 import { useToast } from '../context/ToastContext'
 import { formatDate, formatKES, sum, todayISO } from '../lib/constants'
 import { tableDoc } from '../lib/exporter'
+import { describeRange, usePeriod } from '../lib/period'
 
 function truncate(str, n) {
   if (!str) return ''
@@ -24,8 +26,10 @@ export default function Maintenance() {
   const statusFilter = searchParams.get('status') || ''
   const [requests, setRequests] = useState([])
   const [loading, setLoading] = useState(true)
+  const period = usePeriod('all')
+  const { from, to } = period.range
 
-  useEffect(() => { load() }, [statusFilter])
+  useEffect(() => { load() }, [statusFilter, from, to])
 
   async function load() {
     setLoading(true)
@@ -36,6 +40,8 @@ export default function Maintenance() {
       .order('id', { ascending: false })
 
     if (statusFilter) query = query.eq('status', statusFilter)
+    if (from) query = query.gte('date_reported', from)
+    if (to) query = query.lte('date_reported', to)
     const { data } = await query
 
     // priority=high first, matching the original ordering (sort is stable)
@@ -67,11 +73,11 @@ export default function Maintenance() {
     load()
   }
 
-  const { pageRows, ...pager } = usePaged(requests, 10, statusFilter)
+  const { pageRows, ...pager } = usePaged(requests, 10, `${statusFilter}|${from}|${to}`)
 
   const getDoc = useMemo(() => () => tableDoc({
     title: 'Maintenance Requests',
-    subtitle: statusFilter ? `Status: ${STATUS_LABEL[statusFilter]}` : 'All statuses',
+    subtitle: `${describeRange(period.range)} (date reported)${statusFilter ? `, status: ${STATUS_LABEL[statusFilter]}` : ', all statuses'}`,
     summary: [
       ['Requests', String(requests.length)],
       ['Total cost', formatKES(sum(requests, 'cost'))],
@@ -87,7 +93,7 @@ export default function Maintenance() {
       Number(r.cost) > 0 ? formatKES(r.cost) : '—',
       r.bill_to_tenant && Number(r.cost) > 0 ? 'Charged to tenant' : Number(r.cost) > 0 ? 'Landlord expense' : '—',
     ]),
-  }), [requests, statusFilter])
+  }), [requests, statusFilter, from, to])
 
   return (
     <Layout
@@ -110,6 +116,7 @@ export default function Maintenance() {
             <option value="in_progress">In Progress</option>
             <option value="resolved">Resolved</option>
           </select>
+          <PeriodPicker period={period} presets={['all', '3', '6', '12', 'ytd', 'custom']} />
         </form>
         <div className="table-scroll">
           <table>
@@ -118,7 +125,7 @@ export default function Maintenance() {
             </thead>
             <tbody>
               {!loading && requests.length === 0 && (
-                <tr><td colSpan={9} className="empty-state">No maintenance requests logged.</td></tr>
+                <tr><td colSpan={9} className="empty-state">{from || statusFilter ? 'No requests match these filters.' : 'No maintenance requests logged.'}</td></tr>
               )}
               {pageRows.map((r) => (
                 <tr key={r.id}>

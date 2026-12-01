@@ -222,7 +222,7 @@ export default function TenantProfile() {
       <Link to="/tenants" className="back-link"><Icon name="arrowLeft" size={15} /> All tenants</Link>
 
       {/* ---------- Balance summary ---------- */}
-      <div className="stat-grid stat-grid-3">
+      <div className="stat-grid three">
         <div className="card stat-card">
           <div className="stat-icon coral"><Icon name="rent" /></div>
           <div>
