@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import Badge from './Badge'
+import PasswordInput from './PasswordInput'
 import { supabase } from '../supabaseClient'
 import { useAuth } from '../context/AuthContext'
 import { useToast } from '../context/ToastContext'
@@ -70,9 +71,9 @@ export default function AccountSection() {
             : 'This is also the password you type to approve deletes and edits, so keep it private.'}
         </p>
         <div className="form-grid">
-          <div className="field"><label>Current password</label><input type="password" value={current} onChange={(e) => setCurrent(e.target.value)} autoComplete="current-password" /></div>
-          <div className="field"><label>New password (min. 8 characters)</label><input type="password" value={next} onChange={(e) => setNext(e.target.value)} autoComplete="new-password" /></div>
-          <div className="field"><label>Repeat new password</label><input type="password" value={confirm} onChange={(e) => setConfirm(e.target.value)} autoComplete="new-password" /></div>
+          <div className="field"><label>Current password</label><PasswordInput value={current} onChange={(e) => setCurrent(e.target.value)} autoComplete="current-password" /></div>
+          <div className="field"><label>New password (min. 8 characters)</label><PasswordInput value={next} onChange={(e) => setNext(e.target.value)} autoComplete="new-password" /></div>
+          <div className="field"><label>Repeat new password</label><PasswordInput value={confirm} onChange={(e) => setConfirm(e.target.value)} autoComplete="new-password" /></div>
         </div>
         <div className="form-actions"><button type="submit" className="btn btn-primary" disabled={busy}>{busy ? 'Saving…' : 'Change password'}</button></div>
       </form>

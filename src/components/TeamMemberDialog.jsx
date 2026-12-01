@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import Icon from './Icon'
+import PasswordInput from './PasswordInput'
 import { useToast } from '../context/ToastContext'
 import { teamCreateMember, teamSetPassword, teamUpdateMember } from '../lib/api'
 
@@ -116,19 +117,19 @@ export default function TeamMemberDialog({ mode, member, onClose }) {
             <>
               <div className="field">
                 <label htmlFor="tm-pw">{mode === 'add' ? 'Temporary password (min. 8 characters)' : 'New password (min. 8 characters)'}</label>
-                <input id="tm-pw" ref={mode === 'password' ? firstRef : undefined} type="password" value={newPassword}
+                <PasswordInput id="tm-pw" ref={mode === 'password' ? firstRef : undefined} value={newPassword}
                        onChange={(e) => setNewPassword(e.target.value)} autoComplete="new-password" />
               </div>
               <div className="field">
                 <label htmlFor="tm-pw2">Repeat password</label>
-                <input id="tm-pw2" type="password" value={confirm} onChange={(e) => setConfirm(e.target.value)} autoComplete="new-password" />
+                <PasswordInput id="tm-pw2" value={confirm} onChange={(e) => setConfirm(e.target.value)} autoComplete="new-password" />
               </div>
             </>
           )}
 
           <div className="field">
             <label htmlFor="tm-admin">{pwLabel}</label>
-            <input id="tm-admin" type="password" value={adminPassword} autoComplete="off"
+            <PasswordInput id="tm-admin" value={adminPassword} autoComplete="off"
                    onChange={(e) => { setAdminPassword(e.target.value); setError('') }} placeholder="••••••••" />
             {needsSuper && <small className="cell-muted">Changing an admin needs the super admin’s password. Ask the super admin to type it.</small>}
           </div>

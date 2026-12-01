@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { supabase } from '../supabaseClient'
 import Icon from './Icon'
+import PasswordInput from './PasswordInput'
 
 /**
  * Two steps: (1) type the admin password, (2) confirm the action.
@@ -64,7 +65,7 @@ export default function AdminConfirmModal({ request, onClose }) {
             </p>
             <div className="field">
               <label htmlFor="admin-pw">{superAdmin ? 'Super admin password' : 'Admin password'}</label>
-              <input id="admin-pw" ref={inputRef} type="password" value={password} autoComplete="off"
+              <PasswordInput id="admin-pw" ref={inputRef} value={password} autoComplete="off"
                      onChange={(e) => { setPassword(e.target.value); setError('') }} placeholder="••••••••" />
             </div>
             {error && <div className="alert alert-error">{error}</div>}
