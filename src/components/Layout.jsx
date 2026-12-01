@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { NavLink, useNavigate } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import Icon from './Icon'
+import { roleInfo } from '../lib/roles'
 
 const NAV = [
   ['/', 'Dashboard', 'dashboard'],
@@ -67,7 +68,7 @@ export default function Layout({ title, subtitle, actions, children }) {
           <div className="avatar">{displayName.charAt(0).toUpperCase()}</div>
           <div>
             <div className="who">{displayName}</div>
-            <div className="role">{(profile?.role || 'manager').replace(/^\w/, (c) => c.toUpperCase())}</div>
+            <div className="role">{roleInfo(profile?.role).label}</div>
           </div>
           <button className="logout-btn" title="Log out" onClick={handleLogout}>
             <Icon name="logout" size={18} />

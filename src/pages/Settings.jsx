@@ -1,11 +1,26 @@
 import { useEffect, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import Layout from '../components/Layout'
 import { supabase } from '../supabaseClient'
 import { useToast } from '../context/ToastContext'
 import { getSettings } from '../lib/api'
+import { useAuth } from '../context/AuthContext'
+import { isAdminRole } from '../lib/roles'
+import TeamSection from '../components/TeamSection'
+import AccountSection from '../components/AccountSection'
 
 export default function Settings() {
   const { notify } = useToast()
+  const { profile } = useAuth()
+  const [searchParams, setSearchParams] = useSearchParams()
+  const canManageTeam = isAdminRole(profile?.role)
+  const tabs = [
+    { key: 'billing', label: 'Billing' },
+    ...(canManageTeam ? [{ key: 'team', label: 'Team & Admins' }] : []),
+    { key: 'account', label: 'My Account' },
+  ]
+  const requested = searchParams.get('tab')
+  const tab = tabs.some((t) => t.key === requested) ? requested : 'billing'
   const [form, setForm] = useState(null)
   const [errors, setErrors] = useState([])
   const [saving, setSaving] = useState(false)
@@ -54,9 +69,22 @@ export default function Settings() {
   if (!form) return <Layout title="Settings"><div className="empty-state">Loading…</div></Layout>
 
   return (
-    <Layout title="Settings" subtitle="Control how tenant bills are calculated">
-      {errors.length > 0 && <div className="alert alert-error">{errors.join(' ')}</div>}
+    <Layout title="Settings" subtitle="Billing rules, your team and your account">
+      <div className="tabs" role="tablist">
+        {tabs.map((t) => (
+          <button key={t.key} type="button" role="tab" aria-selected={tab === t.key} className={`tab${tab === t.key ? ' active' : ''}`}
+            onClick={() => setSearchParams(t.key === 'billing' ? {} : { tab: t.key }, { replace: true })}>
+            {t.label}
+          </button>
+        ))}
+      </div>
 
+      {tab === 'team' && <TeamSection />}
+      {tab === 'account' && <AccountSection />}
+
+      {tab === 'billing' && errors.length > 0 && <div className="alert alert-error">{errors.join(' ')}</div>}
+
+      {tab === 'billing' && (
       <form onSubmit={handleSubmit} noValidate>
         <div className="card form-card settings-section">
           <h3>Water</h3>
@@ -116,6 +144,7 @@ export default function Settings() {
           <button type="submit" className="btn btn-primary" disabled={saving}>{saving ? 'Saving…' : 'Save Settings'}</button>
         </div>
       </form>
+      )}
     </Layout>
   )
 }

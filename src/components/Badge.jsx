@@ -4,6 +4,7 @@ const COLORS = {
   red: 'badge-red',
   gray: 'badge-gray',
   blue: 'badge-blue',
+  violet: 'badge-violet',
 }
 
 export default function Badge({ color = 'gray', children }) {

@@ -8,7 +8,8 @@ import Icon from './Icon'
  * by the database itself, when the action runs - so this pop-up can't be skipped.
  */
 export default function AdminConfirmModal({ request, onClose }) {
-  const { title, message, confirmLabel = 'Yes, continue', danger = false, run } = request
+  const { title, message, confirmLabel = 'Yes, continue', danger = false, superAdmin = false, run } = request
+  const who = superAdmin ? 'super admin' : 'admin'   // whose password is needed
   const [step, setStep] = useState('password')   // 'password' | 'confirm'
   const [password, setPassword] = useState('')
   const [error, setError] = useState('')
@@ -25,12 +26,12 @@ export default function AdminConfirmModal({ request, onClose }) {
 
   async function checkPassword(e) {
     e.preventDefault()
-    if (!password) { setError('Enter the admin password.'); return }
+    if (!password) { setError(`Enter the ${who} password.`); return }
     setBusy(true); setError('')
-    const { data, error: rpcError } = await supabase.rpc('is_admin_password', { p_password: password })
+    const { data, error: rpcError } = await supabase.rpc(superAdmin ? 'is_super_admin_password' : 'is_admin_password', { p_password: password })
     setBusy(false)
     if (rpcError) { setError(rpcError.message); return }
-    if (!data) { setError('Incorrect admin password.'); setPassword(''); return }
+    if (!data) { setError(`Incorrect ${who} password.`); setPassword(''); return }
     setStep('confirm')
   }
 
@@ -50,15 +51,19 @@ export default function AdminConfirmModal({ request, onClose }) {
           <span className={'modal-icon' + (danger ? ' danger' : '')}><Icon name={step === 'password' ? 'lock' : 'alert'} size={20} /></span>
           <div>
             <h3>{title}</h3>
-            <div className="modal-step">Step {step === 'password' ? '1' : '2'} of 2 &middot; {step === 'password' ? 'Admin password' : 'Confirm'}</div>
+            <div className="modal-step">Step {step === 'password' ? '1' : '2'} of 2 &middot; {step === 'password' ? (superAdmin ? 'Super admin password' : 'Admin password') : 'Confirm'}</div>
           </div>
         </div>
 
         {step === 'password' ? (
           <form onSubmit={checkPassword} noValidate>
-            <p className="modal-text">This action is protected. Enter the admin password to continue.</p>
+            <p className="modal-text">
+              {superAdmin
+                ? 'Changing or removing an admin needs the super admin’s password. Ask the super admin to enter it to continue.'
+                : 'This action is protected. Enter the admin password to continue.'}
+            </p>
             <div className="field">
-              <label htmlFor="admin-pw">Admin password</label>
+              <label htmlFor="admin-pw">{superAdmin ? 'Super admin password' : 'Admin password'}</label>
               <input id="admin-pw" ref={inputRef} type="password" value={password} autoComplete="off"
                      onChange={(e) => { setPassword(e.target.value); setError('') }} placeholder="••••••••" />
             </div>

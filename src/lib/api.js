@@ -24,13 +24,22 @@ const ADMIN_ERRORS = {
   bad_password: 'Incorrect admin password.',
   not_found: 'That record no longer exists.',
   invalid_amount: 'The amount must be more than zero and the date must be valid.',
+  not_allowed: 'Only admins can do that.',
+  invalid_role: 'Choose Manager or Admin.',
+  invalid: 'Check the name and the email address.',
+  weak_password: 'The password must be at least 8 characters.',
+  email_taken: 'Someone already has an account with that email.',
+  cannot_edit_owner: 'The super admin cannot be changed here.',
+  cannot_edit_self: 'You cannot change your own role or reset your own password here. Use My Account instead.',
+  cannot_delete_self: 'You cannot remove your own account.',
 }
 
-async function callAdmin(fn, args) {
+async function callAdmin(fn, args, { badPassword } = {}) {
   const { data, error } = await supabase.rpc(fn, args)
   if (error) return { ok: false, error: error.message }
   if (data === 'ok') return { ok: true }
-  return { ok: false, code: data, error: ADMIN_ERRORS[data] || 'Something went wrong.' }
+  const message = data === 'bad_password' && badPassword ? badPassword : ADMIN_ERRORS[data]
+  return { ok: false, code: data, error: message || 'Something went wrong.' }
 }
 
 export const adminDeleteTenant = (id, password) =>
@@ -77,3 +86,23 @@ export async function fetchAll(build, pageSize = 1000) {
   }
   return out
 }
+
+/* ------------------------------------------------------------------
+ * Team & admins (Settings). `superAdmin: true` means the password being
+ * sent must be the SUPER ADMIN's (needed to change or remove a fellow admin).
+ * ------------------------------------------------------------------ */
+const pwMessage = (superAdmin) => ({ badPassword: superAdmin ? 'Incorrect super admin password.' : 'Incorrect admin password.' })
+
+export const teamCreateMember = ({ name, email, password, role }, adminPassword) =>
+  callAdmin('team_create_member', {
+    p_name: name, p_email: email, p_password: password, p_role: role, p_admin_password: adminPassword,
+  }, pwMessage(false))
+
+export const teamUpdateMember = (id, { name, role }, password, superAdmin = false) =>
+  callAdmin('team_update_member', { p_user_id: id, p_name: name, p_role: role, p_password: password }, pwMessage(superAdmin))
+
+export const teamDeleteMember = (id, password, superAdmin = false) =>
+  callAdmin('team_delete_member', { p_user_id: id, p_password: password }, pwMessage(superAdmin))
+
+export const teamSetPassword = (id, newPassword, password, superAdmin = false) =>
+  callAdmin('team_set_password', { p_user_id: id, p_new_password: newPassword, p_password: password }, pwMessage(superAdmin))
